@@ -15,12 +15,14 @@ export function FillLightOverlay({ visible, reason, onStopCamera }: FillLightOve
 
   return (
     <div className="fill-light-overlay" role="status" aria-live="polite">
+      <div className="fill-light-rail left" aria-hidden="true" />
+      <div className="fill-light-rail right" aria-hidden="true" />
       <div className="fill-light-card">
-        <Sun size={22} color="#1f2937" />
-        <strong>Screen fill-light active (75%)</strong>
+        <Sun size={16} color="#b45309" style={{ flexShrink: 0 }} />
+        <strong>Fill-light on</strong>
         <p>{reason}</p>
         <button type="button" className="btn-light-stop" onClick={onStopCamera}>
-          <Square size={12} />
+          <Square size={11} />
           Stop camera
         </button>
       </div>

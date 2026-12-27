@@ -9,10 +9,10 @@ import type {
 } from '../shared/types';
 
 export const DEFAULT_RUN_DURATION_MS = 75_000;
-export const PERFECT_WINDOW_BEATS = 0.14;
-export const GOOD_WINDOW_BEATS = 0.28;
-export const MISS_WINDOW_BEATS = 0.34;
-export const SHIELD_WINDOW_BEATS = 0.42;
+export const PERFECT_WINDOW_BEATS = 0.17;
+export const GOOD_WINDOW_BEATS = 0.34;
+export const MISS_WINDOW_BEATS = 0.40;
+export const SHIELD_WINDOW_BEATS = 0.46;
 
 const GRADE_POINTS: Record<HitGrade, number> = {
   perfect: 300,

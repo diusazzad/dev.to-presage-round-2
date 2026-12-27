@@ -5,6 +5,7 @@ import { currentTimeScale, stepBioMechanics } from '../domain/bioMechanics';
 import { buildRunSummary, createAlignedGameState, handleShieldParry, stepGame } from '../domain/gameEngine';
 import { stepPulseClock } from '../domain/pulseClock';
 import { stepSignalGate } from '../domain/signalGate';
+import { computeRobustBpm, pushBpmSample } from '../domain/stillnessTracker';
 import type { SignalGateState } from '../domain/signalGate';
 import type { AppPhase, BioMechanicsState, BioSnapshot, GameState, PulseClockState, RunSummary } from '../shared/types';
 
@@ -50,6 +51,7 @@ export function useGameLoop({
     let rafId = 0;
     let lastTs = performance.now();
     let hudTimerMs = 0;
+    let bpmWindow: number[] = [];
 
     const frame = (now: number) => {
       const dtMs = Math.min(80, now - lastTs);
@@ -86,9 +88,11 @@ export function useGameLoop({
           if (bioRes.feverJustStarted) audioRef.current?.playAbility('fever');
           if (bioRes.shieldFired) audioRef.current?.playAbility('shield');
 
+          bpmWindow = pushBpmSample(bpmWindow, snapRef.current.pulseBpm);
+          const smoothedBpm = computeRobustBpm(bpmWindow);
           const clockRes = stepPulseClock(
             clockRef.current,
-            snapRef.current.pulseBpm,
+            smoothedBpm,
             dtMs,
             currentTimeScale(bioRes.state),
           );

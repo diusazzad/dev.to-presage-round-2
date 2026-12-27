@@ -4,8 +4,16 @@ const fs = require('fs');
 const path = require('path');
 const { app, BrowserWindow, ipcMain, Menu, session } = require('electron');
 const { bindSmartSpectraIpc } = require('@smartspectra/node-sdk/main');
+const {
+  CameraSelection,
+  MetricType,
+  SmartSpectraLogLevel,
+  SmartSpectraSDK: NativeSmartSpectraSDK,
+  decodeMetrics,
+} = require('@smartspectra/node-sdk');
 
 let mainWindow = null;
+let nativeSdk = null;
 
 function stripMatchingQuotes(value) {
   if (
@@ -58,6 +66,7 @@ function createWindow() {
   });
   mainWindow = win;
   win.on('closed', () => {
+    void stopNativeSdk();
     if (mainWindow === win) mainWindow = null;
   });
 
@@ -82,6 +91,82 @@ ipcMain.handle('cardiac:get-api-key', (event) => {
 ipcMain.handle('cardiac:get-telemetry-enabled', (event) => {
   if (!isTrustedSender(event)) return false;
   return process.env.ENABLE_SDK_TELEMETRY === 'true';
+});
+
+async function stopNativeSdk() {
+  if (!nativeSdk) return;
+  const sdk = nativeSdk;
+  nativeSdk = null;
+  await sdk.stopAsync().catch(() => {});
+  await sdk.destroy().catch(() => {});
+}
+
+ipcMain.handle('cardiac:native-start', async (event) => {
+  if (!isTrustedSender(event)) return { ok: false, error: 'Untrusted sender' };
+  const apiKey = (process.env.SMARTSPECTRA_API_KEY || '').trim();
+  if (!apiKey) return { ok: false, error: 'Missing SMARTSPECTRA_API_KEY' };
+
+  await stopNativeSdk();
+  try {
+    const sdk = new NativeSmartSpectraSDK({
+      apiKey,
+      requestedMetrics: [
+        MetricType.PULSE_RATE,
+        MetricType.HRV,
+        MetricType.BREATHING_RATE,
+        MetricType.CHEST_BREATHING,
+        MetricType.BLINKING,
+        MetricType.EXPRESSIONS,
+      ],
+      enableTelemetry: process.env.ENABLE_SDK_TELEMETRY === 'true',
+      logLevel: SmartSpectraLogLevel.kWarning,
+    });
+    nativeSdk = sdk;
+
+    let packetCount = 0;
+    sdk.on('validationStatus', (code, _ts, hint) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('cardiac:sdk-validation', { code, hint });
+      }
+    });
+
+    sdk.on('metrics', (buf, timestampUs) => {
+      packetCount += 1;
+      try {
+        const decoded = decodeMetrics(buf);
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('cardiac:sdk-metrics', { decoded, timestampUs, packetCount });
+        }
+      } catch (err) {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('cardiac:sdk-error', {
+            code: -1,
+            message: err instanceof Error ? err.message : 'Metrics decode failed.',
+            retryable: false,
+          });
+        }
+      }
+    });
+
+    sdk.on('error', (code, message, retryable) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('cardiac:sdk-error', { code, message, retryable });
+      }
+    });
+
+    sdk.useCamera(CameraSelection.default, { width: 640, height: 480, fps: 30 });
+    sdk.start();
+    return { ok: true };
+  } catch (err) {
+    await stopNativeSdk();
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+});
+
+ipcMain.handle('cardiac:native-stop', async (event) => {
+  if (!isTrustedSender(event)) return { ok: false };
+  await stopNativeSdk();
+  return { ok: true };
 });
 
 app.whenReady().then(() => {

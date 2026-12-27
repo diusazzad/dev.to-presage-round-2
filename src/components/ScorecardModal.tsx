@@ -27,6 +27,16 @@ export function ScorecardModal({ summary, onReplay, onStopCamera }: ScorecardMod
     summary.minBpm !== null && summary.maxBpm !== null
       ? `${summary.minBpm}–${summary.maxBpm} bpm`
       : 'No locked samples';
+  const pulseMissing = summary.minBpm === null || summary.maxBpm === null;
+  const hrvMissing = summary.latestHrvRmssd === null;
+  const missingBiometricsNote =
+    pulseMissing && hrvMissing
+      ? 'Pulse & HRV stayed unavailable because no steady face lock was captured. Try brighter front lighting, keep your face centered, and hold still during the run.'
+      : hrvMissing
+        ? 'Live pulse locked normally, but HRV (RMSSD) needed a longer steady face lock during this run.'
+        : pulseMissing
+          ? 'Live pulse range had no locked samples during this run. Keep your face centered and steady.'
+          : null;
 
   return (
     <dialog
@@ -68,18 +78,28 @@ export function ScorecardModal({ summary, onReplay, onStopCamera }: ScorecardMod
           <strong>{summary.latestHrvRmssd !== null ? `${summary.latestHrvRmssd.toFixed(1)} ms` : 'Unavailable'}</strong>
         </div>
         <div className="stat-cell">
-          <span>Slow-mo / Shield</span>
-          <strong>
-            {summary.slowMoActivations} / {summary.shieldTriggers}
-          </strong>
+          <span>Slow-mo</span>
+          <strong>{summary.slowMoActivations}</strong>
         </div>
         <div className="stat-cell">
-          <span>Fever / Misses</span>
-          <strong>
-            {summary.feverActivations} / {summary.missCount}
-          </strong>
+          <span>Shield</span>
+          <strong>{summary.shieldTriggers}</strong>
+        </div>
+        <div className="stat-cell">
+          <span>Fever</span>
+          <strong>{summary.feverActivations}</strong>
+        </div>
+        <div className="stat-cell">
+          <span>Misses</span>
+          <strong>{summary.missCount}</strong>
         </div>
       </div>
+
+      {missingBiometricsNote && (
+        <p className="disclaimer" style={{ color: '#f59e0b' }}>
+          {missingBiometricsNote}
+        </p>
+      )}
 
       <p className="disclaimer">
         Metrics above reflect only live SmartSpectra packets captured during this run. No video or

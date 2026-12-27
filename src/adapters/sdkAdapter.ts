@@ -42,6 +42,8 @@ const VALIDATION_MESSAGES: Record<number, string> = {
 export class SmartSpectraAdapter {
   private sdk: SmartSpectraSDK | null = null;
   private stream: MediaStream | null = null;
+  private nativeUnsubscribes: Array<() => void> = [];
+  private usingNative = false;
   private readonly opts: SmartSpectraAdapterOptions;
 
   constructor(opts: SmartSpectraAdapterOptions) {
@@ -49,38 +51,89 @@ export class SmartSpectraAdapter {
   }
 
   async start(): Promise<void> {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error('Camera access API is unavailable in this environment.');
+    const env = window.cardiacEnv;
+    if (env?.startNativeSdk && env.onNativeMetrics && env.onNativeValidation && env.onNativeError) {
+      this.usingNative = true;
+      this.nativeUnsubscribes = [
+        env.onNativeValidation(({ code, hint }) => {
+          const msg = VALIDATION_MESSAGES[code] ?? (hint || 'Checking signal quality...');
+          this.opts.onValidation(code, msg);
+        }),
+        env.onNativeMetrics(({ decoded, timestampUs, packetCount }) => {
+          const snap = normalizeMetrics(decoded, timestampUs);
+          if (packetCount === 1 || packetCount % 30 === 0) {
+            console.log(
+              `[cardiacbeat/sdk] native #${packetCount} pulse=${snap.pulseBpm} (conf=${snap.pulseConfidence}) breath=${snap.breathingRpm} blink=${snap.blinking} smile=${snap.smiling}`,
+            );
+          }
+          this.opts.onMetrics(snap, packetCount);
+        }),
+        env.onNativeError(({ code, message, retryable }) => {
+          console.error(`[cardiacbeat/sdk] native error code=${code} retryable=${retryable}: ${message}`);
+          this.opts.onError(retryable ? `${message} (retrying allowed)` : message);
+        }),
+      ];
+      const res = await env.startNativeSdk();
+      if (!res.ok) {
+        await this.stopAndDestroy();
+        throw new Error(res.error || 'Native SmartSpectra SDK failed to start.');
+      }
+      return;
     }
 
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        width: { ideal: 640 },
-        height: { ideal: 480 },
-        frameRate: { ideal: 30, min: 15 },
-      },
-      audio: false,
-    });
-    this.stream = stream;
-
     try {
-      const settings = stream.getVideoTracks()[0]?.getSettings();
-      const fps = typeof settings?.frameRate === 'number' ? Math.round(settings.frameRate) : null;
-      this.opts.onStream(stream, fps);
       let packetCount = 0;
       const sdk = new SmartSpectraSDK({
         apiKey: this.opts.apiKey,
-        // Request only the metrics CardiacBeat actively uses to minimize CPU load and avoid kSustainedLowFrameRate.
-        requestedMetrics: [
-          MetricType.PULSE_RATE,
-          MetricType.BREATHING_RATE,
-          MetricType.CHEST_BREATHING,
-          MetricType.BLINKING,
-          MetricType.EXPRESSIONS,
-        ],
+        // API isolation test: PULSE_RATE only. Prefer Iriun/virtual phone camera if available.
+        requestedMetrics: [MetricType.PULSE_RATE],
         enableTelemetry: this.opts.enableTelemetry,
       });
       this.sdk = sdk;
+
+      // Chromium hides device labels until permission is granted at least once.
+      if (navigator.mediaDevices?.getUserMedia) {
+        const probe = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        for (const t of probe.getTracks()) t.stop();
+      }
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const videoDevices = devices.filter((d) => d.kind === 'videoinput');
+      console.log(
+        '[cardiacbeat/sdk] cameras:',
+        videoDevices.map((d) => d.label || d.deviceId),
+      );
+      const preferred = videoDevices.find((d) => /iriun|droidcam|camo/i.test(d.label));
+
+      if (preferred && navigator.mediaDevices?.getUserMedia) {
+        console.log(`[cardiacbeat/sdk] selecting preferred camera: ${preferred.label}`);
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            deviceId: { exact: preferred.deviceId },
+            width: { ideal: 640 },
+            height: { ideal: 480 },
+            frameRate: { ideal: 30, min: 15 },
+          },
+          audio: false,
+        });
+        this.stream = stream;
+        const settings = stream.getVideoTracks()[0]?.getSettings();
+        const fps = typeof settings?.frameRate === 'number' ? Math.round(settings.frameRate) : null;
+        console.log(
+          `[cardiacbeat/sdk] preferred stream: ${settings?.width ?? '?'}x${settings?.height ?? '?'} @ ${fps ?? '?'}fps`,
+        );
+        this.opts.onStream(stream, fps);
+        sdk.useMediaStream(stream);
+      } else {
+        sdk.on('streamAvailable', (stream) => {
+          this.stream = stream;
+          const settings = stream.getVideoTracks()[0]?.getSettings();
+          const fps = typeof settings?.frameRate === 'number' ? Math.round(settings.frameRate) : null;
+          console.log(
+            `[cardiacbeat/sdk] streamAvailable: ${settings?.width ?? '?'}x${settings?.height ?? '?'} @ ${fps ?? '?'}fps`,
+          );
+          this.opts.onStream(stream, fps);
+        });
+      }
 
       sdk.on('validationStatus', (code, _ts, hint) => {
         const msg = VALIDATION_MESSAGES[code] ?? (hint || 'Checking signal quality...');
@@ -109,7 +162,6 @@ export class SmartSpectraAdapter {
         this.opts.onError(retryable ? `${message} (retrying allowed)` : message);
       });
 
-      sdk.useMediaStream(stream);
       await sdk.start();
     } catch (err) {
       await this.stopAndDestroy();
@@ -119,6 +171,12 @@ export class SmartSpectraAdapter {
 
   /** Synchronous track kill for `beforeunload` / React unmount safety. */
   stopTracksOnly(): void {
+    for (const unsub of this.nativeUnsubscribes) unsub();
+    this.nativeUnsubscribes = [];
+    if (this.usingNative) {
+      this.usingNative = false;
+      void window.cardiacEnv?.stopNativeSdk?.();
+    }
     if (this.stream) {
       for (const track of this.stream.getTracks()) {
         track.stop();
@@ -136,6 +194,12 @@ export class SmartSpectraAdapter {
   }
 
   async stopAndDestroy(): Promise<void> {
+    for (const unsub of this.nativeUnsubscribes) unsub();
+    this.nativeUnsubscribes = [];
+    if (this.usingNative) {
+      this.usingNative = false;
+      await window.cardiacEnv?.stopNativeSdk?.();
+    }
     const sdk = this.sdk;
     this.sdk = null;
     // Stop camera tracks immediately so the LED turns off without waiting on IPC drain.

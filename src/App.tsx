@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, HeartPulse, Square, Volume2, VolumeX } from 'lucide-react';
 import { SynthAudioEngine } from './audio/synthAudio';
 import { BeatCanvas } from './components/BeatCanvas';
-import { BioHud } from './components/BioHud';
+import { CalibrationGate } from './components/CalibrationGate';
 import { ConsentDialog } from './components/ConsentDialog';
 import { FillLightOverlay } from './components/FillLightOverlay';
 import { ScorecardModal } from './components/ScorecardModal';
@@ -115,8 +115,6 @@ export function App() {
     getAudio().setMuted(next);
   };
 
-  const gateSec = (gate.readyProgressMs / 1000).toFixed(1);
-  const gatePct = Math.min(100, (gate.readyProgressMs / START_GATE_REQUIRED_MS) * 100);
   const showFillLight = (phase === 'calibrating' || phase === 'paused') && gate.needsFillLight;
 
   return (
@@ -129,7 +127,13 @@ export function App() {
 
         <div className="topbar-status">
           <span className={`pill ${clock.locked ? 'pill-live' : ''}`}>
-            <span className="mono">{clock.locked ? `${Math.round(clock.activeBpm)} bpm locked` : 'Warming up'}</span>
+            <span className="mono">
+              {clock.locked
+                ? `${Math.round(clock.activeBpm)} bpm locked`
+                : phase === 'playing'
+                  ? 'Syncing pulse'
+                  : 'Warming up'}
+            </span>
           </span>
           {phase === 'paused' && <span className="pill pill-fever">Paused — face lost</span>}
           {bio.slowMoActive && <span className="pill pill-slow">Slow-mo 0.6x</span>}
@@ -150,7 +154,7 @@ export function App() {
         </div>
       </header>
 
-      <main className="stage-grid">
+      <main className="stage-grid" style={{ gridTemplateColumns: '1fr' }}>
         <section className={`arena-wrap ${bio.slowMoActive ? 'slow-mo' : ''}`}>
           <BeatCanvas phaseRef={phaseRef} clockRef={clockRef} bioRef={bioRef} gameRef={gameRef} />
 
@@ -166,16 +170,14 @@ export function App() {
           )}
 
           {phase === 'calibrating' && (
-            <div className="arena-overlay">
-              <h2>Checking live SDK lock</h2>
-              <p>
-                Keep your face centered and lit. The run starts automatically once SmartSpectra
-                streams cleanly for 5.0 seconds (<span className="mono">{gateSec}s / 5.0s</span>).
-              </p>
-              <div className="gate-bar" role="progressbar" aria-valuenow={Math.round(gatePct)} aria-valuemin={0} aria-valuemax={100}>
-                <div className="gate-bar-fill" style={{ width: `${gatePct}%` }} />
-              </div>
-            </div>
+            <CalibrationGate
+              packetCount={session.packetCount}
+              faceOk={session.validationCodeRef.current === 0 || session.validationHint === 'Signal locked — tracking live metrics.'}
+              pulseBpm={session.snapshot.pulseBpm}
+              breathingRpm={session.snapshot.breathingRpm}
+              validationHint={session.validationHint}
+              readyProgressMs={gate.readyProgressMs}
+            />
           )}
 
           {phase === 'paused' && (
@@ -195,21 +197,6 @@ export function App() {
             </div>
           )}
         </section>
-
-        <BioHud
-          videoRef={session.videoRef}
-          snapshot={session.snapshot}
-          clock={clock}
-          bio={bio}
-          validationHint={session.validationHint}
-          errorMessage={session.errorMessage}
-          cameraActive={session.cameraActive}
-          cameraFps={session.cameraFps}
-          packetCount={session.packetCount}
-          onRetryCamera={() => {
-            void session.stopCamera().then(() => void session.startCamera());
-          }}
-        />
       </main>
 
       <FillLightOverlay

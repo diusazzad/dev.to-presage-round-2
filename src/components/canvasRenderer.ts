@@ -86,11 +86,15 @@ function drawHitLineAndPads(ctx: CanvasRenderingContext2D, layout: DrawLayout, b
     ctx.lineWidth = 2;
     ctx.stroke();
 
+    ctx.fillStyle = '#10141c';
+    ctx.beginPath();
+    ctx.roundRect(cx - 12, layout.hitY + 34, 24, 20, 4);
+    ctx.fill();
     ctx.fillStyle = '#edf1f7';
     ctx.font = '600 13px "JetBrains Mono", ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(LANE_KEYS[lane], cx, layout.hitY + 38);
+    ctx.fillText(LANE_KEYS[lane], cx, layout.hitY + 44);
   }
 }
 
@@ -98,7 +102,7 @@ function drawNotes(ctx: CanvasRenderingContext2D, layout: DrawLayout, game: Game
   for (const note of game.notes) {
     if (note.resolved) continue;
     const dist = note.targetBeat - layout.currentBeat;
-    if (dist > VISIBLE_BEATS_AHEAD || dist < -0.35) continue;
+    if (dist > VISIBLE_BEATS_AHEAD || dist < -0.18) continue;
     const y = layout.hitY - (dist / VISIBLE_BEATS_AHEAD) * layout.travelH;
     const cx = layout.padX + note.lane * layout.laneW + layout.laneW / 2;
     ctx.beginPath();
