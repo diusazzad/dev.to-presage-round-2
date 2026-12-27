@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, HeartPulse, Square, Volume2, VolumeX } from 'lucide-react';
 import { SynthAudioEngine } from './audio/synthAudio';
 import { BeatCanvas } from './components/BeatCanvas';
+import { BioMirror } from './components/BioMirror';
 import { CalibrationGate } from './components/CalibrationGate';
 import { ConsentDialog } from './components/ConsentDialog';
 import { FillLightOverlay } from './components/FillLightOverlay';
@@ -18,6 +19,7 @@ import type { AppPhase, BioMechanicsState, BioSnapshot, GameState, PulseClockSta
 
 export function App() {
   const [phase, setPhase] = useState<AppPhase>('consent');
+  const [viewMode, setViewMode] = useState<'game' | 'mirror'>('game');
   const [muted, setMuted] = useState(false);
   const [summary, setSummary] = useState<RunSummary | null>(null);
   const [clock, setClock] = useState<PulseClockState>(() => createPulseClock());
@@ -126,6 +128,24 @@ export function App() {
         </div>
 
         <div className="topbar-status">
+          <div style={{ display: 'inline-flex', background: '#161b24', borderRadius: 999, padding: 2, border: '1px solid #252c3a' }}>
+            <button
+              type="button"
+              className={viewMode === 'game' ? 'btn-primary' : 'btn-ghost'}
+              style={{ padding: '4px 10px', fontSize: 12, borderRadius: 999, border: 'none' }}
+              onClick={() => setViewMode('game')}
+            >
+              Rhythm
+            </button>
+            <button
+              type="button"
+              className={viewMode === 'mirror' ? 'btn-primary' : 'btn-ghost'}
+              style={{ padding: '4px 10px', fontSize: 12, borderRadius: 999, border: 'none' }}
+              onClick={() => setViewMode('mirror')}
+            >
+              Bio-Mirror
+            </button>
+          </div>
           <span className={`pill ${clock.locked ? 'pill-live' : ''}`}>
             <span className="mono">
               {clock.locked
@@ -156,7 +176,11 @@ export function App() {
 
       <main className="stage-grid" style={{ gridTemplateColumns: '1fr' }}>
         <section className={`arena-wrap ${bio.slowMoActive ? 'slow-mo' : ''}`}>
-          <BeatCanvas phaseRef={phaseRef} clockRef={clockRef} bioRef={bioRef} gameRef={gameRef} />
+          {viewMode === 'mirror' ? (
+            <BioMirror snapshot={session.snapshot} clock={clock} />
+          ) : (
+            <BeatCanvas phaseRef={phaseRef} clockRef={clockRef} bioRef={bioRef} gameRef={gameRef} />
+          )}
 
           {phase === 'idle' && (
             <div className="arena-overlay">
