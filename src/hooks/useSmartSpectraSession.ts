@@ -27,7 +27,14 @@ export function useSmartSpectraSession({
   const snapRef = useRef<BioSnapshot>(snapshot);
   const validationCodeRef = useRef<number | null>(null);
   const packetCountRef = useRef(0);
+  const blinkTotalRef = useRef(0);
+  const prevRawBlinkRef = useRef(false);
   const startingRef = useRef(false);
+
+  const resetBlinkCount = useCallback(() => {
+    blinkTotalRef.current = 0;
+    prevRawBlinkRef.current = false;
+  }, []);
 
   useEffect(() => {
     void window.cardiacEnv?.getTelemetryEnabled().then((val) => {
@@ -49,6 +56,8 @@ export function useSmartSpectraSession({
     snapRef.current = empty;
     validationCodeRef.current = null;
     packetCountRef.current = 0;
+    blinkTotalRef.current = 0;
+    prevRawBlinkRef.current = false;
     setSnapshot(empty);
     setCameraActive(false);
     setCameraFps(null);
@@ -88,6 +97,10 @@ export function useSmartSpectraSession({
           const merged = mergeSnapshot(snapRef.current, incoming);
           snapRef.current = merged;
           packetCountRef.current = count;
+          if (incoming.blinking && !prevRawBlinkRef.current) {
+            blinkTotalRef.current += 1;
+          }
+          prevRawBlinkRef.current = incoming.blinking;
           setPacketCount(count);
         },
         onValidation: (code, hint) => {
@@ -129,6 +142,8 @@ export function useSmartSpectraSession({
     snapRef,
     validationCodeRef,
     packetCountRef,
+    blinkTotalRef,
+    resetBlinkCount,
     snapshot,
     setSnapshot,
     cameraActive,

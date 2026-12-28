@@ -1,36 +1,52 @@
-<div align="center">
+# CardiacBeat — Moonlit Calm Bio-Mirror
 
-# DEV.to — Presage SmartSpectra SDK Challenge (Round Two)
+> Built for the **DEV.to Presage SmartSpectra SDK Challenge: Round Two** (`#presagechallenge`)
 
-### *Real-Time Human-Sensing Experience Powered by `@smartspectra/node-sdk`*
+A calm, contactless **60-second biofeedback mirror** powered by real live **`@smartspectra/node-sdk@3.5.0`** signals in Electron. Sit peacefully under a moonlit tree while your live pulse, breathing pace, stillness, blinks, and expression drive a serene visual scene — then receive an instant in-memory wellness summary when the camera automatically stops at `00:00`.
 
-**DEV Challenge:** [Presage SmartSpectra SDK Challenge: Round Two](https://dev.to/challenges/presage-2026-12-09)  
-_Submission Deadline: **Dec 27, 2026 · 11:59 PM PST** (**Dec 28, 2026 · 01:59 PM BST**)_
+## Key Features
 
-</div>
+- **Strict Live Calibration Gate:** Verifies active SDK packets, centered face lighting, and live pulse lock before starting the **60-second countdown** (`01:00 → 00:00`).
+- **Moonlit Calm Bio-Mirror:** High-resolution moonlit tree & seated silhouette with subtle 3D mouse-tilt parallax, a breathing lunar aura synced to live breathing rate, and a live pulsing heart glow on the chest.
+- **Ambient Breath Soundscape:** Zero-asset Web Audio API filtered breeze synced to your breathing cycle (on by default; toggled via the top-right **Sound / Muted** button).
+- **Live Color-Coded Telemetry:** Compact, transparent floating panel showing **Live pulse**, **Breath pace**, **Stillness**, **Blinks (counting)**, **Expression (analyzing)**, and a live **Pulse Trend Sparkline** (`teal` when locked, `coral` when warming up).
+- **Auto Camera Off & Detailed 60s Report:** At `00:00`, the camera stops automatically and opens a clean wellness report showing start/end timestamps, final & peak calm rating, pulse trend graph, blink count, stillness time & %, expression profile, HRV (RMSSD) if locked, and practical reflection notes.
+- **Side Fill-Light Rails:** Non-blocking `14vw` warm-white left/right ambient rails help illuminate dim indoor rooms without covering the scene.
 
----
+## Consent and Data Handling
 
-## 🎯 Challenge Rules & Winning Guardrails
+- **Explicit Pre-Camera Consent:** Two-step paginated `<dialog>` (`Privacy & Consent` → `How the 60s calm check works`) with an `Exit` option before any camera stream opens.
+- **On-Device Processing:** Video frames are analyzed locally via `@smartspectra/node-sdk` and are never saved, recorded, or uploaded by CardiacBeat.
+- **Zero Persistent Storage:** All rolling buffers, graphs, and reports live strictly in memory and are cleared when the session stops.
+- **Telemetry Disabled by Default:** `ENABLE_SDK_TELEMETRY` defaults to `false`.
+- **Auto-Stop Guarantee:** The camera automatically turns off at the end of every 60-second session, and a **Stop camera** button is always accessible.
+- **Non-Medical Disclaimer:** CardiacBeat is an artistic wellness visualization and SDK demonstration only — not a medical device, diagnosis, or health advice.
 
-- **Prize Pool:** `$3,000 USD` across 10 winners (`$300 USD` + 6 months SmartSpectra Premium + DEV++ + badge).
-  - **4 Overall Winners:** Best Overall Human-Sensing App
-  - **3 Category Winners:** Best Game or Interactive Experience *(signal actively drives gameplay/state)*
-  - **3 Category Winners:** Best Accessibility or Wellbeing Use *(strong consent & responsible handling)*
-- **Strict Eligibility:**
-  1. Individual entry only (18+), **new project only** (reusing/resubmitting November Round 1 project is disallowed).
-  2. Must integrate the real **Presage SmartSpectra SDK** and respond meaningfully to at least one **live** signal (pulse, breathing rate, HRV, movement, expressions).
-  3. **No fake/simulated readings on live flow:** Omit unstable readings (`Warming up`) rather than faking telemetry.
-  4. **Mandatory DEV Post Sections:** Public repo, setup instructions, demo video, **Consent & Data Handling** disclosure (storage, sharing, retention/deletion, SDK telemetry opt-out, AI usage), and tag `#presagechallenge`.
-  5. **Disallowed:** Medical diagnosis/treatment claims or covert monitoring.
-- **2 Months Free Premium Promo:** Redeem `PRESAGEDEV26` at `physiology.presagetech.com` before Jan 4, 2027.
+## Setup & Commands
 
----
+```bash
+npm install
+# Create .env with:
+# SMARTSPECTRA_API_KEY=your_presage_api_key_here
+# ENABLE_SDK_TELEMETRY=false
 
-## 📋 Build & Submission Checklist
+npm run build
+npm start            # Clean run (DevTools OFF — recommended for demos)
+npm run start:diag   # Diagnostic run (DevTools ON — for SDK debugging)
+```
 
-- [x] **Public GitHub Repo Initialized** (`diusazzad/dev.to-presage-round-2`)
-- [ ] **Pick Winning Concept** (Live interactive game / mechanic where real human signal drives action)
-- [ ] **Real SmartSpectra SDK Integration & Explicit Opt-In Consent Gate**
-- [ ] **Recorded Real-Camera Demo Video** (Show live SDK response in the first 20 seconds)
-- [ ] **DEV Post Published with `#presagechallenge`** before **Dec 28, 2026 · 01:59 PM BST**
+## Verification
+
+```bash
+npm run typecheck    # TypeScript check
+npm test             # Headless Vitest unit suite
+npm run build        # Vite production bundle
+```
+
+## Windows Camera Note
+
+On Windows, Chromium `getUserMedia` can throttle some built-in webcams to low FPS. CardiacBeat uses SmartSpectra's native `useCamera(CameraSelection.default, { width: 640, height: 480, fps: 30 })` inside `electron/main.cjs` for steady `~26–30 pkt/sec` capture.
+
+## License
+
+MIT

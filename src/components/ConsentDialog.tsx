@@ -56,7 +56,7 @@ export function ConsentDialog({ open, telemetryEnabled, onAccept, onDecline }: C
           <h1 id="consent-title">Before the camera turns on</h1>
           <p>
             CardiacBeat reads live pulse, breathing, blink, and expression signals through the
-            Presage SmartSpectra SDK to drive the game beat and abilities.
+            Presage SmartSpectra SDK to drive your 60-second calm check and wellness report.
           </p>
 
           <ul className="privacy-list">
@@ -97,46 +97,46 @@ export function ConsentDialog({ open, telemetryEnabled, onAccept, onDecline }: C
               Exit
             </button>
             <button type="button" className="btn-primary" onClick={() => setStep(1)}>
-              How to play
+              Next
               <ArrowRight size={15} />
             </button>
           </div>
         </>
       ) : (
         <>
-          <h1 id="consent-title">How to play &amp; lock signal</h1>
+          <h1 id="consent-title">How the 60s calm check works</h1>
           <p>
-            Before gameplay starts, a live calibration check verifies your face, lighting, and pulse
-            lock so you can focus 100% on the beat highway.
+            Before your session begins, a quick live calibration verifies your face, lighting, and
+            pulse lock so you can relax and watch your live signals calmly.
           </p>
 
           <ul className="privacy-list">
             <li>
-              <Camera size={16} color="#f45b69" style={{ flexShrink: 0, marginTop: 2 }} />
+              <Camera size={16} color="#2dd4bf" style={{ flexShrink: 0, marginTop: 2 }} />
               <span>
-                <strong>Hit notes:</strong> Press <span className="keycap">A</span>{' '}
-                <span className="keycap">S</span> <span className="keycap">D</span> or arrow keys in
-                time with the falling bars.
-              </span>
-            </li>
-            <li>
-              <Eye size={16} color="#2dd4bf" style={{ flexShrink: 0, marginTop: 2 }} />
-              <span>
-                <strong>Blink shield:</strong> Blink deliberately or press{' '}
-                <span className="keycap">Space</span> to parry nearby notes.
+                <strong>Sit comfortably &amp; face forward:</strong> Keep your face centered in
+                even front light and your chest slightly visible.
               </span>
             </li>
             <li>
               <Wind size={16} color="#38bdf8" style={{ flexShrink: 0, marginTop: 2 }} />
               <span>
-                <strong>Slow-mo:</strong> Take slow, steady breaths (with chest visible) to slow
-                down the highway.
+                <strong>Breathe slowly:</strong> The moon aura and ambient soundscape gently follow
+                your live breathing pace.
+              </span>
+            </li>
+            <li>
+              <Eye size={16} color="#2dd4bf" style={{ flexShrink: 0, marginTop: 2 }} />
+              <span>
+                <strong>Live blink &amp; stillness tracking:</strong> Blink naturally while staying
+                still — both are tracked for your 60-second summary.
               </span>
             </li>
             <li>
               <Smile size={16} color="#f59e0b" style={{ flexShrink: 0, marginTop: 2 }} />
               <span>
-                <strong>Fever (+1x):</strong> Smile to trigger bonus multiplier during your combo.
+                <strong>Auto camera off:</strong> At <span className="mono">00:00</span>, the
+                camera stops automatically and shows your pulse trend graph &amp; wellness notes.
               </span>
             </li>
           </ul>
@@ -148,7 +148,7 @@ export function ConsentDialog({ open, telemetryEnabled, onAccept, onDecline }: C
             </button>
             <button type="button" className="btn-primary" onClick={onAccept}>
               <Camera size={16} />
-              Enable camera and play
+              Enable camera and begin
             </button>
           </div>
         </>

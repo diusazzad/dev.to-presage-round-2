@@ -103,13 +103,15 @@ export function useGameLoop({
           );
           clockRef.current = clockRes.clock;
 
-          if (inMirror) {
-            // Keep biometrics & clock live while browsing Bio-Mirror without advancing game timer or misses.
-          } else if (activePhase === 'calibrating' && nextGate.gateUnlocked) {
-            gameRef.current = createAlignedGameState(clockRes.clock);
+          if (activePhase === 'calibrating' && nextGate.gateUnlocked) {
+            if (!inMirror) {
+              gameRef.current = createAlignedGameState(clockRes.clock);
+            }
             phaseRef.current = 'playing';
             onPhaseChange('playing');
             onHudSync(snapRef.current, clockRes.clock, bioRes.state, nextGate);
+          } else if (inMirror) {
+            // Keep biometrics & clock live during Bio-Mirror 60s session without advancing Rhythm notes/misses.
           } else if (activePhase === 'playing') {
             for (const beatNum of clockRes.crossedBeats) {
               audioRef.current?.playBeat(beatNum, bioRes.state.feverActive);
