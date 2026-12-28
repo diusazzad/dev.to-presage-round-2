@@ -1,6 +1,14 @@
+import { useEffect, useRef, useState } from 'react';
+import { Volume2, VolumeX } from 'lucide-react';
+import { BreathAudioEngine } from '../audio/breathAudio';
 import { computeCalmMetrics } from '../domain/calmScore';
 import { evaluateStillness } from '../domain/stillnessTracker';
 import type { BioSnapshot, PulseClockState } from '../shared/types';
+import { BioMirrorScene } from './BioMirrorScene';
+import { MoonlitSkyCanvas } from './MoonlitSkyCanvas';
+import { PulseSparkline } from './PulseSparkline';
+
+const MAX_GRAPH_SAMPLES = 40;
 
 interface BioMirrorProps {
   snapshot: BioSnapshot;
@@ -8,132 +16,123 @@ interface BioMirrorProps {
 }
 
 export function BioMirror({ snapshot, clock }: BioMirrorProps) {
+  const [audioOn, setAudioOn] = useState(false);
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
+  const [bpmHistory, setBpmHistory] = useState<number[]>([]);
+  const audioRef = useRef<BreathAudioEngine | null>(null);
+  const lastSampleTsRef = useRef<number>(0);
+
   const stillness = evaluateStillness(snapshot.pulseBpm, snapshot.pulseConfidence, snapshot.talking);
   const calm = computeCalmMetrics(snapshot, clock, stillness);
-  const bpmDisplay =
-    snapshot.pulseBpm !== null
-      ? `${Math.round(snapshot.pulseBpm)} bpm`
-      : clock.locked
-        ? `${Math.round(clock.activeBpm)} bpm`
-        : 'Warming up';
+  const activeBpm = snapshot.pulseBpm ?? (clock.locked ? clock.activeBpm : null);
+  const bpmDisplay = activeBpm !== null ? `${Math.round(activeBpm)} bpm` : 'Warming up';
   const breathDisplay = snapshot.breathingRpm !== null ? `${snapshot.breathingRpm.toFixed(1)} rpm` : 'Warming up';
+
+  useEffect(() => {
+    if (activeBpm === null || snapshot.timestampUs === lastSampleTsRef.current) return;
+    if (snapshot.timestampUs - lastSampleTsRef.current < 900_000 && lastSampleTsRef.current > 0) return;
+    lastSampleTsRef.current = snapshot.timestampUs;
+    setBpmHistory((prev) => [...prev.slice(-(MAX_GRAPH_SAMPLES - 1)), activeBpm]);
+  }, [activeBpm, snapshot.timestampUs]);
+
+  useEffect(() => {
+    if (!audioOn) {
+      audioRef.current?.stop();
+      return;
+    }
+    if (!audioRef.current) audioRef.current = new BreathAudioEngine();
+    audioRef.current.start(calm.breathDurationSec);
+  }, [audioOn]);
+
+  useEffect(() => {
+    if (audioOn) audioRef.current?.setBreathDuration(calm.breathDurationSec);
+  }, [audioOn, calm.breathDurationSec]);
+
+  useEffect(() => () => audioRef.current?.stop(), []);
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const nx = (e.clientX - rect.left) / rect.width - 0.5;
+    const ny = (e.clientY - rect.top) / rect.height - 0.5;
+    setTilt({ rx: -ny * 6, ry: nx * 9 });
+  };
 
   return (
     <div
+      onMouseMove={handleMouseMove}
+      onMouseLeave={() => setTilt({ rx: 0, ry: 0 })}
       style={{
         display: 'grid',
-        gridTemplateColumns: 'minmax(260px, 1.1fr) minmax(240px, 0.9fr)',
-        gap: 24,
+        gridTemplateColumns: 'minmax(320px, 1.3fr) minmax(280px, 0.9fr)',
+        gap: 20,
         alignItems: 'center',
         width: '100%',
         height: '100%',
-        padding: '28px 36px',
-        background: 'radial-gradient(circle at 35% 45%, rgba(45, 212, 191, 0.08), #0c1118 65%)',
+        padding: '0 28px 0 0',
+        position: 'relative',
+        overflow: 'hidden',
+        background: '#020b18',
       }}
     >
       <style>{`
         @keyframes bm-heartbeat {
-          0%, 100% { transform: scale(1); opacity: 0.9; }
-          18% { transform: scale(1.16); opacity: 1; }
-          32% { transform: scale(1.03); opacity: 0.94; }
+          0%, 100% { transform: scale(1); opacity: 0.92; }
+          18% { transform: scale(1.2); opacity: 1; }
+          32% { transform: scale(1.04); opacity: 0.95; }
         }
         @keyframes bm-breathe {
-          0%, 100% { transform: scale(0.95); opacity: 0.52; }
-          50% { transform: scale(1.07); opacity: 0.88; }
+          0%, 100% { transform: scale(0.92); opacity: 0.45; }
+          50% { transform: scale(1.12); opacity: 0.9; }
         }
         @keyframes bm-halo {
-          0%, 100% { opacity: 0.35; }
-          50% { opacity: 0.72; }
+          0%, 100% { opacity: 0.25; transform: scale(0.97); }
+          50% { opacity: 0.72; transform: scale(1.05); }
         }
       `}</style>
 
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', position: 'relative' }}>
-        <svg viewBox="0 0 260 360" width="260" height="360" role="img" aria-label="Translucent bio-mirror silhouette">
-          <defs>
-            <radialGradient id="bmHeartGlow" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor={calm.heartColor} stopOpacity="0.95" />
-              <stop offset="65%" stopColor={calm.heartColor} stopOpacity="0.28" />
-              <stop offset="100%" stopColor={calm.heartColor} stopOpacity="0" />
-            </radialGradient>
-            <linearGradient id="bmBodyGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.24" />
-              <stop offset="100%" stopColor="#2dd4bf" stopOpacity="0.06" />
-            </linearGradient>
-          </defs>
+      <MoonlitSkyCanvas breathDurationSec={calm.breathDurationSec} heartColor={calm.heartColor} />
 
-          <circle
-            cx="130"
-            cy="64"
-            r="54"
-            fill="none"
-            stroke={stillness.status === 'still' || snapshot.smiling ? '#2dd4bf' : '#38bdf8'}
-            strokeWidth="1.5"
-            strokeDasharray="4 6"
-            style={{ animation: 'bm-halo 4s ease-in-out infinite' }}
-          />
+      <BioMirrorScene
+        heartColor={calm.heartColor}
+        pulseDurationSec={calm.pulseDurationSec}
+        breathDurationSec={calm.breathDurationSec}
+        stillLocked={stillness.status === 'still'}
+        smiling={snapshot.smiling}
+        tilt={tilt}
+      />
 
-          <circle cx="130" cy="64" r="34" fill="url(#bmBodyGrad)" stroke="rgba(148, 163, 184, 0.35)" strokeWidth="1.5" />
-
-          <path
-            d="M84 114 C96 104, 164 104, 176 114 L198 205 C200 222, 184 236, 170 232 L166 320 L94 320 L90 232 C76 236, 60 222, 62 205 Z"
-            fill="url(#bmBodyGrad)"
-            stroke="rgba(148, 163, 184, 0.32)"
-            strokeWidth="1.5"
-          />
-
-          <g
-            style={{
-              transformOrigin: '130px 186px',
-              animation: `bm-breathe ${calm.breathDurationSec}s ease-in-out infinite`,
-            }}
-          >
-            <ellipse cx="105" cy="186" rx="24" ry="42" fill="rgba(56, 189, 248, 0.18)" stroke="rgba(56, 189, 248, 0.65)" strokeWidth="1.5" />
-            <ellipse cx="155" cy="186" rx="24" ry="42" fill="rgba(56, 189, 248, 0.18)" stroke="rgba(56, 189, 248, 0.65)" strokeWidth="1.5" />
-          </g>
-
-          <g stroke="rgba(148, 163, 184, 0.22)" strokeWidth="1.2" fill="none">
-            <path d="M92 148 Q130 162 168 148" />
-            <path d="M88 172 Q130 186 172 172" />
-            <path d="M90 196 Q130 210 170 196" />
-            <path d="M94 220 Q130 232 166 220" />
-          </g>
-
-          <g
-            style={{
-              transformOrigin: '138px 182px',
-              animation: `bm-heartbeat ${calm.pulseDurationSec}s ease-in-out infinite`,
-            }}
-          >
-            <circle cx="138" cy="182" r="34" fill="url(#bmHeartGlow)" />
-            <path
-              d="M138 197 C124 186, 120 174, 129 167 C134 163, 138 167, 138 171 C138 167, 142 163, 147 167 C156 174, 152 186, 138 197 Z"
-              fill={calm.heartColor}
-            />
-          </g>
-        </svg>
-      </div>
-
-      <div style={{ display: 'grid', gap: 14, maxWidth: 340 }}>
+      <div
+        style={{
+          display: 'grid',
+          gap: 12,
+          maxWidth: 360,
+          zIndex: 2,
+          padding: 18,
+          borderRadius: 14,
+          background: 'rgba(6, 16, 28, 0.62)',
+          backdropFilter: 'blur(12px)',
+          border: '1px solid rgba(125, 211, 252, 0.18)',
+        }}
+      >
         <div>
-          <span style={{ fontSize: 12, color: '#94a3b8', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
-            Live Calm Rating
+          <span style={{ fontSize: 11, color: '#7dd3fc', letterSpacing: '0.07em', textTransform: 'uppercase' }}>
+            Moonlit Calm · Bio-Mirror
           </span>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginTop: 4 }}>
-            <strong className="mono" style={{ fontSize: 42, color: calm.heartColor }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginTop: 2 }}>
+            <strong className="mono" style={{ fontSize: 40, color: calm.heartColor }}>
               {calm.calmScore !== null ? calm.calmScore : '--'}
             </strong>
-            <span style={{ fontSize: 15, color: '#edf1f7', fontWeight: 600 }}>{calm.calmLabel}</span>
+            <span style={{ fontSize: 15, color: '#f0f9ff', fontWeight: 600 }}>{calm.calmLabel}</span>
           </div>
-          <div className="gate-bar" style={{ width: '100%', marginTop: 8 }}>
+          <div className="gate-bar" style={{ width: '100%', marginTop: 6 }}>
             <div
               className="gate-bar-fill"
-              style={{
-                width: `${calm.calmScore ?? 0}%`,
-                background: calm.heartColor,
-              }}
+              style={{ width: `${calm.calmScore ?? 0}%`, background: calm.heartColor }}
             />
           </div>
         </div>
+
+        <PulseSparkline samples={bpmHistory} heartColor={calm.heartColor} />
 
         <div className="signal-table">
           <div className="signal-row">
@@ -142,7 +141,9 @@ export function BioMirror({ snapshot, clock }: BioMirrorProps) {
           </div>
           <div className="signal-row">
             <span className="signal-label">Breath pace</span>
-            <span className="signal-val">{snapshot.breathingRpm !== null ? `${breathDisplay} · ${calm.breathLabel}` : 'Warming up'}</span>
+            <span className="signal-val">
+              {snapshot.breathingRpm !== null ? `${breathDisplay} · ${calm.breathLabel}` : 'Warming up'}
+            </span>
           </div>
           <div className="signal-row">
             <span className="signal-label">Stillness</span>
@@ -154,9 +155,19 @@ export function BioMirror({ snapshot, clock }: BioMirrorProps) {
           </div>
         </div>
 
-        <p className="disclaimer">
+        <button
+          type="button"
+          className={audioOn ? 'btn-primary' : 'btn-ghost'}
+          style={{ justifyContent: 'center', width: '100%' }}
+          onClick={() => setAudioOn((v) => !v)}
+        >
+          {audioOn ? <Volume2 size={15} /> : <VolumeX size={15} />}
+          {audioOn ? 'Breath soundscape: On' : 'Enable breath soundscape'}
+        </button>
+
+        <p className="disclaimer" style={{ margin: 0 }}>
           Artistic wellness visualization driven by live SmartSpectra signals — not medical imaging
-          or health advice. Sit calmly and breathe slowly to raise your calm rating.
+          or health advice. Graph stays in memory only.
         </p>
       </div>
     </div>

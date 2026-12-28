@@ -13,6 +13,7 @@ const HUD_SYNC_INTERVAL_MS = 90;
 
 interface UseGameLoopOptions {
   phaseRef: MutableRefObject<AppPhase>;
+  viewModeRef?: MutableRefObject<'game' | 'mirror'>;
   snapRef: MutableRefObject<BioSnapshot>;
   validationCodeRef: MutableRefObject<number | null>;
   packetCountRef: MutableRefObject<number>;
@@ -34,6 +35,7 @@ interface UseGameLoopOptions {
 
 export function useGameLoop({
   phaseRef,
+  viewModeRef,
   snapRef,
   validationCodeRef,
   packetCountRef,
@@ -59,7 +61,8 @@ export function useGameLoop({
       const activePhase = phaseRef.current;
 
       if (activePhase === 'calibrating' || activePhase === 'playing' || activePhase === 'paused') {
-        const inGameplay = activePhase === 'playing' || activePhase === 'paused';
+        const inMirror = viewModeRef?.current === 'mirror';
+        const inGameplay = !inMirror && (activePhase === 'playing' || activePhase === 'paused');
         const nextGate = stepSignalGate(
           gateRef.current,
           validationCodeRef.current,
@@ -69,24 +72,26 @@ export function useGameLoop({
         );
         gateRef.current = nextGate;
 
-        if (activePhase === 'playing' && nextGate.shouldPause) {
+        if (!inMirror && activePhase === 'playing' && nextGate.shouldPause) {
           phaseRef.current = 'paused';
           onPhaseChange('paused');
           onHudSync(snapRef.current, clockRef.current, bioRef.current, nextGate);
-        } else if (activePhase === 'paused' && !nextGate.shouldPause) {
+        } else if (!inMirror && activePhase === 'paused' && !nextGate.shouldPause) {
           phaseRef.current = 'playing';
           onPhaseChange('playing');
           onHudSync(snapRef.current, clockRef.current, bioRef.current, nextGate);
-        } else if (activePhase !== 'paused') {
-          const manualShield = shieldQueuedRef.current;
+        } else if (inMirror || activePhase !== 'paused') {
+          const manualShield = inMirror ? false : shieldQueuedRef.current;
           shieldQueuedRef.current = false;
 
           const bioRes = stepBioMechanics(bioRef.current, snapRef.current, dtMs, manualShield);
           bioRef.current = bioRes.state;
-          audioRef.current?.setSlowMo(bioRes.state.slowMoActive);
-          if (bioRes.slowMoJustStarted) audioRef.current?.playAbility('slowmo');
-          if (bioRes.feverJustStarted) audioRef.current?.playAbility('fever');
-          if (bioRes.shieldFired) audioRef.current?.playAbility('shield');
+          if (!inMirror) {
+            audioRef.current?.setSlowMo(bioRes.state.slowMoActive);
+            if (bioRes.slowMoJustStarted) audioRef.current?.playAbility('slowmo');
+            if (bioRes.feverJustStarted) audioRef.current?.playAbility('fever');
+            if (bioRes.shieldFired) audioRef.current?.playAbility('shield');
+          }
 
           bpmWindow = pushBpmSample(bpmWindow, snapRef.current.pulseBpm);
           const smoothedBpm = computeRobustBpm(bpmWindow);
@@ -98,7 +103,9 @@ export function useGameLoop({
           );
           clockRef.current = clockRes.clock;
 
-          if (activePhase === 'calibrating' && nextGate.gateUnlocked) {
+          if (inMirror) {
+            // Keep biometrics & clock live while browsing Bio-Mirror without advancing game timer or misses.
+          } else if (activePhase === 'calibrating' && nextGate.gateUnlocked) {
             gameRef.current = createAlignedGameState(clockRes.clock);
             phaseRef.current = 'playing';
             onPhaseChange('playing');
@@ -145,6 +152,7 @@ export function useGameLoop({
     return () => cancelAnimationFrame(rafId);
   }, [
     phaseRef,
+    viewModeRef,
     snapRef,
     validationCodeRef,
     packetCountRef,

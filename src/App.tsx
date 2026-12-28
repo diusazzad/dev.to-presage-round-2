@@ -27,6 +27,7 @@ export function App() {
   const [gate, setGate] = useState<SignalGateState>(() => createSignalGateState());
 
   const phaseRef = useRef<AppPhase>(phase);
+  const viewModeRef = useRef<'game' | 'mirror'>(viewMode);
   const gateRef = useRef<SignalGateState>(gate);
   const clockRef = useRef<PulseClockState>(clock);
   const bioRef = useRef<BioMechanicsState>(bio);
@@ -34,6 +35,7 @@ export function App() {
   const shieldQueuedRef = useRef(false);
   const audioRef = useRef<SynthAudioEngine | null>(null);
   phaseRef.current = phase;
+  viewModeRef.current = viewMode;
 
   const getAudio = () => {
     if (!audioRef.current) audioRef.current = new SynthAudioEngine();
@@ -87,6 +89,7 @@ export function App() {
 
   useGameLoop({
     phaseRef,
+    viewModeRef,
     snapRef: session.snapRef,
     validationCodeRef: session.validationCodeRef,
     packetCountRef: session.packetCountRef,
@@ -193,7 +196,7 @@ export function App() {
             </div>
           )}
 
-          {phase === 'calibrating' && (
+          {viewMode === 'game' && phase === 'calibrating' && (
             <CalibrationGate
               packetCount={session.packetCount}
               faceOk={session.validationCodeRef.current === 0 || session.validationHint === 'Signal locked — tracking live metrics.'}
@@ -204,7 +207,7 @@ export function App() {
             />
           )}
 
-          {phase === 'paused' && (
+          {viewMode === 'game' && phase === 'paused' && (
             <div className="arena-overlay">
               <h2>Paused — face not detected</h2>
               <p>Move back into the light so SmartSpectra locks onto your face. The run will resume automatically.</p>

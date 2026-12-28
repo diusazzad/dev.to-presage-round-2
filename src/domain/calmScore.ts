@@ -1,5 +1,5 @@
 import type { BioSnapshot, PulseClockState } from '../shared/types';
-import type { StillnessAssessment } from './stillnessTracker';
+import type { StillnessState } from './stillnessTracker';
 
 export interface CalmMetrics {
   calmScore: number | null;
@@ -13,7 +13,7 @@ export interface CalmMetrics {
 export function computeCalmMetrics(
   snapshot: BioSnapshot,
   clock: PulseClockState,
-  stillness: StillnessAssessment,
+  stillness: StillnessState,
 ): CalmMetrics {
   const activeBpm = snapshot.pulseBpm ?? (clock.locked ? clock.activeBpm : null);
   const pulseDurationSec = activeBpm ? Math.max(0.42, Math.min(1.3, 60 / activeBpm)) : 0.85;
